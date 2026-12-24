@@ -5,8 +5,11 @@ Design principles:
    correction on every flag produces more damage than it fixes.
 2. Structured output with schema validation: the LLM returns JSON
    matching RepairAction, not free text. Retry on schema failure.
-3. Anti-aggravation guard: if the repaired text is MORE different
-   from the audio context than the original, reject the repair.
+3. Anti-aggravation guard: an action on an unflagged segment, under
+   the confidence threshold, or that loses or over-produces text is
+   downgraded to "keep". Not here: this class returns what the model
+   proposed, ``action_guard.guard_result`` decides, once, for the
+   pipeline and the MCP server alike.
 4. Cost tracking per call — in production, repair cost per audio
    hour is a business metric.
 """
@@ -23,9 +26,9 @@ from trusted_transcription.models import (
     HallucinationFlag,
     RepairAction,
     RepairResult,
-    Severity,
     TranscriptResult,
 )
+from trusted_transcription.repair.action_guard import repairable_flags
 
 REPAIR_SYSTEM = """You are a transcription quality controller. You receive segments
 flagged as potential hallucinations in an automatic speech-to-text output.
@@ -69,49 +72,41 @@ class LLMRepairer:
         transcript: TranscriptResult,
         flags: list[HallucinationFlag],
     ) -> RepairResult:
-        if not flags:
-            return RepairResult(actions=[], model=self.model, declined=True)
-
-        critical_flags = [f for f in flags if f.severity == Severity.CRITICAL]
+        critical_flags = repairable_flags(transcript, flags)
         if not critical_flags:
             return RepairResult(actions=[], model=self.model, declined=True)
 
         context = self._build_context(transcript, critical_flags)
 
-        for attempt in range(self.max_retries):
-            try:
-                response = self.client.messages.create(
-                    model=self.model,
-                    max_tokens=4096,
-                    system=REPAIR_SYSTEM,
-                    messages=[{"role": "user", "content": context}],
-                )
+        cost = 0.0
+        for _ in range(self.max_retries):
+            response = self.client.messages.create(
+                model=self.model,
+                max_tokens=4096,
+                system=REPAIR_SYSTEM,
+                messages=[{"role": "user", "content": context}],
+            )
+            cost += self._estimate_cost(response)
 
+            try:
                 # The reply is the first text block; a thinking or tool block
                 # may come before it. No text block at all is an IndexError,
                 # retried like any malformed reply.
                 texts = [block.text for block in response.content if block.type == "text"]
-                text = texts[0]
-                actions = self._parse_response(text, critical_flags)
+                actions = self._parse_response(texts[0])
+            except (ValueError, TypeError, KeyError, IndexError):
+                # Not JSON, or JSON that breaks the schema: pydantic's
+                # ValidationError and JSONDecodeError are both ValueErrors.
+                continue
 
-                cost = self._estimate_cost(response)
+            return RepairResult(
+                actions=actions,
+                cost_usd=round(cost, 6),
+                model=self.model,
+                declined=all(a.action == "keep" for a in actions),
+            )
 
-                return RepairResult(
-                    actions=actions,
-                    cost_usd=cost,
-                    model=self.model,
-                    declined=all(a.action == "keep" for a in actions),
-                )
-
-            except (json.JSONDecodeError, KeyError, IndexError):
-                if attempt == self.max_retries - 1:
-                    return RepairResult(
-                        actions=[],
-                        model=self.model,
-                        declined=True,
-                    )
-
-        return RepairResult(actions=[], model=self.model, declined=True)
+        return RepairResult(actions=[], cost_usd=round(cost, 6), model=self.model, declined=True)
 
     def _build_context(
         self,
@@ -146,11 +141,7 @@ class LLMRepairer:
 
         return "\n".join(parts)
 
-    def _parse_response(
-        self,
-        text: str,
-        flags: list[HallucinationFlag],
-    ) -> list[RepairAction]:
+    def _parse_response(self, text: str) -> list[RepairAction]:
         text = text.strip()
         if text.startswith("```"):
             text = text.split("\n", 1)[1].rsplit("```", 1)[0]

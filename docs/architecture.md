@@ -40,11 +40,11 @@ HallucinationFlags (severity + evidence)
     |── spelled-out name ──> [Deterministic pass] the spelling overrides the word
     v
 [LLM Repair] ── Claude, structured output, anti-aggravation guard
-    |              completeness guard: no net loss, never more than source + margin,
-    |              retry then split in two, bounded at every level
+    |              action guard: flagged segments only, confidence >= 0.7, no net loss,
+    |              never more than source + margin; a refused action leaves the flag
     |
-    |── declined ──> route to human review
-    |── repaired ──> apply + re-score
+    |── declined or refused ──> route to human review
+    |── repaired ──> apply + re-detect + re-score
     v
 [Scoring] ── WER, CER, hallucination rate, cost, words/min
     |

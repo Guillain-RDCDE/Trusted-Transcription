@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -40,7 +40,7 @@ class RepairAction(BaseModel):
     segment_index: int
     original_text: str
     repaired_text: str
-    action: str = Field(description="delete | replace | keep")
+    action: Literal["delete", "replace", "keep"]
     confidence: float = Field(ge=0.0, le=1.0)
     reasoning: str
 
@@ -58,6 +58,13 @@ class RepairResult(BaseModel):
 class PipelineReport(BaseModel):
     transcript: TranscriptResult
     repairs: RepairResult | None = None
+    initial_flags: list[HallucinationFlag] = Field(
+        default_factory=list,
+        description=(
+            "Flags raised before the repair. Their segment indices, like those of the "
+            "repair actions, refer to the transcript before the repair"
+        ),
+    )
     scores: dict[str, Any] = Field(default_factory=dict)
     cost_usd: float = 0.0
     duration_sec: float = 0.0

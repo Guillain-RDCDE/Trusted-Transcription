@@ -14,8 +14,8 @@ How an ASR pipeline silently produces confident garbage, and the control that ca
 | 8 | Degenerate Output | One word thousands of times, one sentence hundreds | `loop_guard.py` | High |
 | 9 | Vocabulary Echo | The engine returns its vocabulary prompt instead of the audio | `prompt_echo.py` | Critical |
 | 10 | Chunk Deficit | One chunk far shorter than a second transcript of the same minutes | `reference_deficit.py` | Critical |
-| 11 | Swallowed Passage | The *repair* drops a whole paragraph; tags still add up | `repair/completeness_guard.py` | Critical |
-| 12 | Over-production | The *repair* lengthens the text; retries stack until the end repeats | `repair/completeness_guard.py` | High |
+| 11 | Swallowed Passage | The *repair* drops a whole paragraph; tags still add up | `repair/completeness_guard.py` + `repair/action_guard.py` | Critical |
+| 12 | Over-production | The *repair* lengthens the text; retries stack until the end repeats | `repair/completeness_guard.py` + `repair/action_guard.py` | High |
 
 | 13 | Silent Skip | A file refused for its size before the chunking could apply; no second pass, no error | `prevention/chunking.py` | Critical |
 | 14 | Spelled-out Name | The speaker spelled a name because it was misheard; the draft keeps the wrong name *and* the letters | `spelled_out.py` + `repair/spellings.py` | Medium |

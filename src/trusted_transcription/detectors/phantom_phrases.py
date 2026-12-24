@@ -34,7 +34,11 @@ PHANTOM_PHRASES: dict[str, list[re.Pattern[str]]] = {
         re.compile(r"see\s+you\s+in\s+the\s+next\s+video", _FLAGS),
     ],
     "fr": [
-        re.compile(r"sous[- ]titr(es|age)\s+(r[ée]alis[ée]s?\s+)?par\s+la\s+communaut[ée]", _FLAGS),
+        re.compile(
+            r"sous[- ]titr(es|age)\s+(r[ée]alis[ée]s?\s+)?par\s+la\s+communaut[ée]"
+            r"(\s+d['’]amara(\.org)?)?",
+            _FLAGS,
+        ),
         re.compile(r"sous[- ]titrage\s+soci[ée]t[ée]\s+radio[- ]canada", _FLAGS),
         re.compile(r"sous[- ]titrage\s+st['’ ]?\s*501", _FLAGS),
         re.compile(r"merci\s+d['’]avoir\s+regard[ée]", _FLAGS),
@@ -47,17 +51,21 @@ PHANTOM_PHRASES: dict[str, list[re.Pattern[str]]] = {
         re.compile(r"vielen\s+dank\s+f[üu]r['’]?s?\s+zuschauen", _FLAGS),
     ],
     "es": [
-        re.compile(r"subt[íi]tulos\s+(realizados\s+)?por\s+la\s+comunidad\s+de\s+amara", _FLAGS),
+        re.compile(
+            r"subt[íi]tulos\s+(realizados\s+)?por\s+la\s+comunidad\s+de\s+amara(\.org)?", _FLAGS
+        ),
         re.compile(r"gracias\s+por\s+ver\s+el\s+v[íi]deo", _FLAGS),
         re.compile(r"suscr[íi]bete\s+al\s+canal", _FLAGS),
     ],
     "it": [
-        re.compile(r"sottotitoli\s+(creati\s+)?dalla\s+comunit[àa]\s+(di\s+)?amara", _FLAGS),
+        re.compile(
+            r"sottotitoli\s+(creati\s+)?dalla\s+comunit[àa]\s+(di\s+)?amara(\.org)?", _FLAGS
+        ),
         re.compile(r"sottotitoli\s+e\s+revisione\s+a\s+cura\s+di", _FLAGS),
         re.compile(r"grazie\s+per\s+(aver\s+guardato|la\s+visione)", _FLAGS),
     ],
     "pt": [
-        re.compile(r"legendas?\s+pela\s+comunidade\s+(de\s+)?amara", _FLAGS),
+        re.compile(r"legendas?\s+pela\s+comunidade\s+(de\s+)?amara(\.org)?", _FLAGS),
         re.compile(r"obrigad[oa]\s+por\s+assistir", _FLAGS),
     ],
 }

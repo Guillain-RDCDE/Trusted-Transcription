@@ -19,7 +19,7 @@ from trusted_transcription.models import (
     Segment,
     TranscriptResult,
 )
-from trusted_transcription.repair.completeness_guard import overproduces
+from trusted_transcription.repair.action_guard import guard_result
 from trusted_transcription.repair.llm_repair import LLMRepairer
 from trusted_transcription.scoring import compute_scores
 
@@ -46,7 +46,7 @@ class Pipeline:
         repair_enabled: bool = True,
     ):
         self.detectors = detectors or list(ALL_DETECTORS)
-        self.repairer = repairer or LLMRepairer()
+        self.repairer = repairer  # built by run() when needed: detection has no API client
         self.whisper_model = whisper_model
         self.language = language
         self.repair_enabled = repair_enabled
@@ -59,21 +59,25 @@ class Pipeline:
         start = time.monotonic()
         total_cost = 0.0
 
-        transcript = self.transcribe(audio_path)
+        # Before the transcription, so that a missing client or key fails
+        # before the engine is paid.
+        if self.repair_enabled and self.repairer is None:
+            self.repairer = LLMRepairer()
 
-        all_flags: list[HallucinationFlag] = []
-        for detector in self.detectors:
-            flags = detector.detect(transcript)
-            all_flags.extend(flags)
-        transcript.flags = all_flags
+        transcript = self.transcribe(audio_path)
+        initial_flags = self.detect_only(transcript)
+        transcript.flags = initial_flags
 
         repair_result = None
-        if self.repair_enabled and all_flags:
-            repair_result = self.repairer.repair(transcript, all_flags)
+        if self.repair_enabled and self.repairer is not None and initial_flags:
+            proposed = self.repairer.repair(transcript, initial_flags)
+            repair_result = guard_result(proposed, transcript, initial_flags)
             total_cost += repair_result.cost_usd
 
             if not repair_result.declined:
                 transcript = self._apply_repairs(transcript, repair_result)
+                # The old flags describe text and indices that no longer exist.
+                transcript.flags = self.detect_only(transcript)
 
         scores = compute_scores(transcript, reference_text)
 
@@ -82,6 +86,7 @@ class Pipeline:
         return PipelineReport(
             transcript=transcript,
             repairs=repair_result,
+            initial_flags=initial_flags,
             scores=scores,
             cost_usd=total_cost,
             duration_sec=round(elapsed, 2),
@@ -135,20 +140,15 @@ class Pipeline:
         transcript: TranscriptResult,
         repair_result: RepairResult,
     ) -> TranscriptResult:
+        """Apply actions that went through ``guard_result``, all of them."""
         segments = list(transcript.segments)
 
         delete_indices = set()
         for action in repair_result.actions:
             idx = action.segment_index
-            if idx >= len(segments):
-                continue
             if action.action == "delete":
                 delete_indices.add(idx)
-            elif action.action == "replace" and action.confidence >= 0.7:
-                # ADR 0004, made measurable by ADR 0007: a replacement
-                # never has more words than the source can justify.
-                if overproduces(segments[idx].text, action.repaired_text):
-                    continue
+            elif action.action == "replace":
                 segments[idx] = segments[idx].model_copy(update={"text": action.repaired_text})
 
         if delete_indices:

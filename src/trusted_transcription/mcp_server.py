@@ -25,6 +25,7 @@ import click
 from trusted_transcription import __version__
 from trusted_transcription.models import TranscriptResult
 from trusted_transcription.pipeline import Pipeline
+from trusted_transcription.repair.action_guard import guard_result
 from trusted_transcription.repair.llm_repair import LLMRepairer
 from trusted_transcription.scoring import compute_scores
 
@@ -150,7 +151,7 @@ def handle_tool_call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         transcript = TranscriptResult.model_validate_json(arguments["transcript_json"])
         repairer = LLMRepairer()
         result = repairer.repair(transcript, transcript.flags)
-        return result.model_dump()
+        return guard_result(result, transcript, transcript.flags).model_dump()
 
     elif name == "score":
         transcript = TranscriptResult.model_validate_json(arguments["transcript_json"])

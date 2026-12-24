@@ -64,8 +64,43 @@ level** of the recursion, so a doubling cannot stack: the "end
 repeated five times" becomes structurally impossible.
 
 Implementation: `trusted_transcription.repair.completeness_guard`.
-The pipeline applies the over-production bound to every replacement
-the repair stage proposes.
+
+### In the pipeline: refuse, and leave the flag
+The pipeline repairs one flagged segment at a time, and there the raw
+text is not a fallback but the visible problem: a repair that breaks an
+invariant is refused, the segment keeps its text and its flag
+(`trusted_transcription.repair.action_guard`). The recovery ladder,
+`guarded_repair`, is for callers who send long passages to a model.
+
+- **A replacement** goes through both invariants.
+- **A deletion** states openly that the segment is fabricated. Its ratio
+  is always zero, so only the size counts: fifty words or more is a
+  passage, and is refused. That includes segments which may well be
+  fabricated from end to end: a vocabulary prompt echoed at length, or a
+  long text on near-silent audio. They keep their flag and go to a
+  human, because the audio under them is either re-transcribed
+  ([ADR 0006](0006-repair-the-chunk-not-the-file.md)) or listened to,
+  not dropped.
+- **What the flag explains is not a loss.** On a segment flagged by
+  `repetition_loop`, back-to-back repeats (three cycles or more) count
+  once; on one flagged by `silence_hallucination`,
+  the phantom phrases do not count. Speech around them still does, and a
+  refrain with speech between its occurrences is not a loop. Without
+  this, the loss guard would forbid repairing the loops the detectors
+  exist to catch. Both invariants use the same count, so a loop of
+  hundreds of words does not justify as many invented ones.
+- **A loop over several segments.** The detector flags only some of
+  them. The others can be deleted, never rewritten, when the segments
+  repeat each other, case and spacing aside, at least three times in a
+  row. The guard then looks at the outcome: every sentence of the loop
+  must stay, untouched, at least once, unless it is a known phantom
+  phrase. If not, nothing is done to that loop. The model is only shown
+  the flagged segments and their neighbours, so it may leave some
+  repeats in place; the detectors run again and flag what is left.
+- **Scripts without spaces.** In Chinese, Japanese, Thai, Lao, Khmer,
+  Burmese or Tibetan every character counts as a word. Fifty characters
+  are fewer than fifty words, so the guard is stricter there: more
+  repairs are left to a human. `guarded_repair` still counts words.
 
 ## What we tried and abandoned
 

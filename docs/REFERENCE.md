@@ -16,7 +16,11 @@ Audio -> [chunking] -> [context window] -> Whisper -> [detectors] -> [LLM repair
 
 **Repair is constrained.** The LLM (Claude) gets structured output only, a confidence threshold at 0.7, and explicit permission to say "I don't touch this." Unconstrained repair makes things worse 23% of the time ([ADR 0004](../docs/adr/0004-anti-aggravation-guard.md) documents the experiment).
 
-**Repair is complete, and bounded.** The correction stage can swallow a whole paragraph — tags still add up, the draft reads fine — or lengthen the text until the end repeats. `repair.completeness_guard` compares what the model was sent with what it returned: net loss per divergent zone, and never more than a small margin over the source. Lost passage: retry, then split in two and correct each half, recursively; at the floor keep the correction and record the loss ([ADR 0007](adr/0007-completeness-of-the-repair.md)).
+The threshold is the same for a replacement and a deletion, and only the segments a detector flagged as critical can be touched, plus the repeats of a flagged loop; a flag about the whole file opens none. A refused action becomes `keep`, with the reason.
+
+**Repair is complete, and bounded.** The correction stage can swallow a whole paragraph — tags still add up, the draft reads fine — or lengthen the text until the end repeats. `repair.completeness_guard` compares what the model was sent with what it returned: net loss per divergent zone, and never more than a small margin over the source. Lost passage: retry, then split in two and correct each half, recursively; at the floor keep the correction and record the loss ([ADR 0007](adr/0007-completeness-of-the-repair.md)). In the pipeline, where a repair touches one flagged segment, a repair that loses a passage is refused and the flag stays; collapsing a flagged loop is not a loss.
+
+**The report describes the result.** After a repair the detectors run again: `transcript.flags` and the scores are those of the repaired transcript, `initial_flags` holds what was found before.
 
 **The human stays in the loop** on critical flags the LLM can't resolve. ~70% of transcriptions pass unattended; the rest route to review with the exact segments highlighted.
 
